@@ -28,3 +28,9 @@ pids
 
 # temporários
 status-projeto.txt
+
+backend/dev
+backend/nodemon
+frontend/backup_*/
+frontend/backup_original_profissional/
+dist/
