@@ -1,0 +1,5 @@
+import * as svc from '../services/ticket.service.js';
+export async function list(req, res) { try { const r = await svc.listTickets(req.user?.id, req.query); res.json(r); } catch (e) { res.status(500).json({ message: e.message }); } }
+export async function create(req, res) { try { const { title, description, priority, status, team } = req.body; if (!title) return res.status(400).json({ message: 'Titulo obrigatorio' }); const created = await svc.createTicket({ title, description, priority: priority || 'Media', status: status || 'Aberto', team: team || 'Equipe Geral' }); res.status(201).json(created); } catch (e) { res.status(500).json({ message: e.message }); } }
+export async function update(req, res) { try { const updated = await svc.updateTicket(req.params.id, req.body); res.json(updated); } catch (e) { res.status(500).json({ message: e.message }); } }
+export async function remove(req, res) { try { await svc.deleteTicket(req.params.id); res.json({ ok: true }); } catch (e) { res.status(500).json({ message: e.message }); } }

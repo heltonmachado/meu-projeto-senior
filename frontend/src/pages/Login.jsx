@@ -86,7 +86,7 @@ export default function Login() {
   return (
     <div className="login-wrapper">
       <form onSubmit={handleSubmit} className="login-card" noValidate>
-        <div className="login-brand"><strong>GPH Gestão Produto</strong><span>Gestao de Produtos</span></div>
+        <div className="login-brand"><strong>GPI Gestão de Produtos Integrados</strong><span>Gestao de Produtos</span></div>
         <h2>{isRegister ? 'Criar conta' : 'Entrar'}</h2>
 
         {error && <div className="error-box">{error}</div>}

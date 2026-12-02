@@ -34,3 +34,9 @@ backend/nodemon
 frontend/backup_*/
 frontend/backup_original_profissional/
 dist/
+
+# backups e temporarios locais - nao commitar
+backup-*/
+backup-duplicados/
+*.bak*
+docker-compose.override.yml

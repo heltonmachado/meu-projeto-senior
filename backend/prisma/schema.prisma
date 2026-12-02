@@ -67,3 +67,30 @@ model AuditLog {
   @@index([userId])
   @@index([createdAt])
 }
+model Ticket {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  priority    String   @default("Media")
+  status      String   @default("Aberto")
+  team        String?
+  userId      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@map("tickets")
+}
+model Asset {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  type        String   @default("Computador")
+  status      String   @default("Ativo")
+  location    String?
+  description String?
+  responsible String?
+  warranty    DateTime?
+  userId      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@map("assets")
+}

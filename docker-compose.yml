@@ -16,7 +16,7 @@ services:
       timeout: 3s
       retries: 10
       start_period: 30s
-    restart: unless-stopped
+    restart: always
 
   redis:
     image: redis:7-alpine
@@ -26,7 +26,7 @@ services:
       - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
-    restart: unless-stopped
+    restart: always
 
   api:
     build:
@@ -47,7 +47,7 @@ services:
         condition: service_started
     ports:
       - "127.0.0.1:5000:5000"
-    restart: unless-stopped
+    restart: always
 
   web:
     build:
@@ -58,7 +58,7 @@ services:
       - api
     ports:
       - "127.0.0.1:3000:80"
-    restart: unless-stopped
+    restart: always
 
 volumes:
   postgres_data:

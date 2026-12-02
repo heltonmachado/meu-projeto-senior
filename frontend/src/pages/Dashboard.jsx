@@ -1,218 +1,115 @@
-// ============================================================
-// DASHBOARD - CORRIGIDO: TUDO DA API, SEM localStorage
-// ============================================================
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/api.js';
 
 export default function Dashboard() {
   const [products, setProducts] = useState([]);
-  const [chamados, setChamados] = useState([]);
-  const [ativos, setAtivos] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [now, setNow] = useState(new Date());
+  const [searchTop, setSearchTop] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
-
-  const handleLogout = async () => {
-    try { await api.post('/auth/logout'); } catch {}
-    localStorage.removeItem('accessToken');
-    navigate('/login', { replace: true });
-  };
-
-  // CORRIGIDO: Carrega tudo da API em paralelo, sem localStorage
-  useEffect(() => {
-    const carregar = async () => {
-      try {
-        const [prodRes, tickRes, ativoRes] = await Promise.allSettled([
-          api.get('/products'),
-          api.get('/tickets'),
-          api.get('/assets'),
-        ]);
-
-        // Produtos
-        if (prodRes.status === 'fulfilled') {
-          const d = prodRes.value.data;
-          setProducts(Array.isArray(d) ? d : (d?.data || []));
-        }
-
-        // Chamados - tenta /tickets, se falhar tenta /chamados
-        let tickets = [];
-        if (tickRes.status === 'fulfilled') {
-          const d = tickRes.value.data;
-          tickets = Array.isArray(d) ? d : (d?.data || []);
-        } else {
-          try {
-            const r2 = await api.get('/chamados');
-            const d2 = r2.data;
-            tickets = Array.isArray(d2) ? d2 : (d2?.data || []);
-          } catch {}
-        }
-        // Normaliza campos: title/titulo, priority/prioridade, status
-        setChamados(tickets.map(c => {
-          let st = c.status || 'Aberto';
-          if (st === 'Em Atendimento') st = 'Em Andamento';
-          return {
-            id: c.id,
-            titulo: c.title || c.titulo || 'Sem título',
-            descricao: c.description || c.descricao || '',
-            prioridade: c.priority || c.prioridade || 'Média',
-            status: st,
-            equipe: c.team || c.equipe || '',
-          };
-        }));
-
-        // Ativos - CORRIGIDO: antes vinha só do localStorage, sempre 0
-        if (ativoRes.status === 'fulfilled') {
-          const d = ativoRes.value.data;
-          const arr = Array.isArray(d) ? d : (d?.data || []);
-          setAtivos(arr.map(a => ({
-            id: a.id,
-            nome: a.name || a.nome || '',
-            status: a.status || a.tipo || 'Ativo',
-            tipo: a.type || a.tipo || '',
-          })));
-        }
-      } catch (e) { console.error(e); }
-      finally { setLoading(false); }
-    };
-    carregar();
+  const handleLogout = useCallback(async () => { try { await api.post('/auth/logout'); } catch {} localStorage.removeItem('accessToken'); navigate('/login', { replace: true }); }, [navigate]);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data } = await api.get('/products');
+      const list = Array.isArray(data) ? data : (data?.data || []);
+      setProducts(list);
+    } catch { setProducts([]); } finally { setLoading(false); }
   }, []);
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  const total = useMemo(() => products.reduce((a, p) => a + Number(p.price || 0), 0), [products]);
-  const media = products.length ? total / products.length : 0;
-  const abertos = chamados.filter(c => c.status === 'Aberto').length;
-  const fechados = chamados.filter(c => c.status === 'Fechado').length;
-  const taxa = chamados.length ? Math.round((fechados / chamados.length) * 100) : 0;
-  const baixoEstoque = products.filter(p => p.stock !== undefined && Number(p.stock) < 5).length;
-  const altaAberta = chamados.filter(c => c.status !== 'Fechado' && c.prioridade === 'Alta').length;
-  const previsao = total * 1.12;
-
-  const insights = useMemo(() => {
-    const arr = [];
-    if (products.length) arr.push({ texto: `Voce tem ${products.length} produtos com ticket medio de R$ ${media.toFixed(2)}. Previsao para proximo mes: R$ ${previsao.toFixed(2)} (+12%).`, cor: '' });
-    if (baixoEstoque) arr.push({ texto: `Estoque critico: ${baixoEstoque} produto(s) abaixo de 5. Repor hoje para nao perder venda.`, cor: 'insight-red' });
-    if (altaAberta) arr.push({ texto: `${altaAberta} chamado(s) de alta prioridade em aberto. Resolva primeiro para subir sua taxa de ${taxa}%.`, cor: 'insight-red' });
-    if (chamados.length && taxa >= 70) arr.push({ texto: `Excelente! Taxa de resolucao de ${taxa}% - acima da media. Continue assim.`, cor: 'insight-green' });
-    if (!chamados.length) arr.push({ texto: 'Sem chamados ainda. Crie um chamado teste para ver o kanban funcionando.', cor: '' });
-    return arr;
-  }, [products.length, media, previsao, baixoEstoque, altaAberta, chamados.length, taxa]);
-
-  const faixas = useMemo(() => {
-    const f = [
-      { label: 'Ate R$ 100', val: products.filter(p => Number(p.price || 0) <= 100).length },
-      { label: 'R$ 100 a 500', val: products.filter(p => Number(p.price || 0) > 100 && Number(p.price || 0) <= 500).length },
-      { label: 'Acima R$ 500', val: products.filter(p => Number(p.price || 0) > 500).length },
-    ];
-    const max = Math.max(1, ...f.map(x => x.val));
-    return f.map(x => ({ ...x, pct: Math.round((x.val / max) * 100) }));
+  useEffect(() => { load(); }, [load]);
+  const total = products.length;
+  const valorTotal = products.reduce((s, p) => s + (Number(p.price) || 0) * (Number(p.stock) || 0), 0);
+  const precoMedio = total ? products.reduce((s, p) => s + (Number(p.price) || 0), 0) / total : 0;
+  const baixoEstoque = products.filter(p => (Number(p.stock) || 0) < 5).length;
+  const maisCaro = products.length ? [...products].sort((a, b) => Number(b.price) - Number(a.price))[0] : null;
+  const faixaPreco = useMemo(() => {
+    const ate100 = products.filter(p => Number(p.price) <= 100).length;
+    const ate500 = products.filter(p => Number(p.price) > 100 && Number(p.price) <= 500).length;
+    const acima500 = products.filter(p => Number(p.price) > 500).length;
+    return [{ label: 'Até R$ 100', val: ate100, color: '#3b82f6' }, { label: 'R$ 100 a 500', val: ate500, color: '#22c55e' }, { label: 'Acima R$ 500', val: acima500, color: '#f59e0b' }];
   }, [products]);
-
-  const chamadosPorStatus = useMemo(() => {
-    const m = {};
-    chamados.forEach(c => { const s = c.status || 'Sem status'; m[s] = (m[s] || 0) + 1; });
-    return Object.entries(m).map(([label, val]) => ({ label, val }));
-  }, [chamados]);
-
-  const chamadosPorPrioridade = useMemo(() => {
-    const m = {};
-    chamados.forEach(c => { const s = c.prioridade || 'Sem prioridade'; m[s] = (m[s] || 0) + 1; });
-    return Object.entries(m).map(([label, val]) => ({ label, val }));
-  }, [chamados]);
-
-  const ativosPorStatus = useMemo(() => {
-    const m = {};
-    ativos.forEach(a => { const s = a.status || 'Ativo'; m[s] = (m[s] || 0) + 1; });
-    return Object.entries(m).map(([label, val]) => ({ label, val }));
-  }, [ativos]);
-
-  const maxStatus = Math.max(1, ...chamadosPorStatus.map(x => x.val));
-  const maxPrior = Math.max(1, ...chamadosPorPrioridade.map(x => x.val));
-  const maxAtivos = Math.max(1, ...ativosPorStatus.map(x => x.val));
-  const circ = 2 * Math.PI * 38;
+  const estoqueFaixas = useMemo(() => {
+    const sem = products.filter(p => Number(p.stock) === 0).length;
+    const baixo = products.filter(p => Number(p.stock) >= 1 && Number(p.stock) <= 4).length;
+    const normal = products.filter(p => Number(p.stock) >= 5 && Number(p.stock) <= 20).length;
+    const alto = products.filter(p => Number(p.stock) > 20).length;
+    const max = Math.max(1, sem, baixo, normal, alto);
+    return [
+      { label: 'Sem estoque', val: sem, pct: Math.round(sem / max * 100), color: '#ef4444' },
+      { label: 'Baixo (1-4)', val: baixo, pct: Math.round(baixo / max * 100), color: '#f59e0b' },
+      { label: 'Normal (5-20)', val: normal, pct: Math.round(normal / max * 100), color: '#3b82f6' },
+      { label: 'Alto (+20)', val: alto, pct: Math.round(alto / max * 100), color: '#22c55e' },
+    ];
+  }, [products]);
+  const inteligencia = useMemo(() => {
+    if (!total) return [{ label: 'Oportunidade - abaixo da média', val: 0, pct: 0, color: '#22c55e' }, { label: 'Preço equilibrado', val: 0, pct: 0, color: '#e2e8f0' }, { label: 'Premium - acima da média', val: 0, pct: 0, color: '#f59e0b' }];
+    const abaixo = products.filter(p => Number(p.price) < precoMedio).length;
+    const acima = products.filter(p => Number(p.price) > precoMedio).length;
+    const eq = total - abaixo - acima;
+    const max = Math.max(1, abaixo, eq, acima);
+    return [
+      { label: 'Oportunidade - abaixo da média', val: abaixo, pct: Math.round(abaixo / max * 100), color: '#22c55e' },
+      { label: 'Preço equilibrado', val: eq, pct: Math.round(eq / max * 100), color: '#cbd5e1' },
+      { label: 'Premium - acima da média', val: acima, pct: Math.round(acima / max * 100), color: '#f59e0b' },
+    ];
+  }, [products, precoMedio, total]);
+  const recentes = useMemo(() => [...products].slice(-4).reverse(), [products]);
+  const donutBg = `conic-gradient(${faixaPreco.map((f, i) => `${f.color} ${faixaPreco.slice(0, i).reduce((s, x) => s + x.val, 0) / Math.max(1, total) * 360}deg ${(faixaPreco.slice(0, i + 1).reduce((s, x) => s + x.val, 0)) / Math.max(1, total) * 360}deg`).join(', ')})`;
 
   return (
     <div className="app-layout">
-      <aside className="app-sidebar">
-        <div className="app-logo">GPH<span>Gestão Produto</span></div>
+      <aside className={`app-sidebar ${menuOpen ? 'open' : ''}`}>
+        <div className="app-logo">GPI<span>Gestão de Produto Integrados</span></div>
         <button className="app-menu active"><span>Dashboard</span></button>
         <button className="app-menu" onClick={() => navigate('/products')}><span>Produtos</span></button>
         <button className="app-menu" onClick={() => navigate('/chamados')}><span>Chamados</span></button>
         <button className="app-menu" onClick={() => navigate('/ativos')}><span>Ativos</span></button>
         <button className="app-menu-logout" onClick={handleLogout}>Sair</button>
       </aside>
-
       <div className="app-main">
-        <div className="app-topbar"><span className="chip pulse">AO VIVO - {now.toLocaleTimeString('pt-BR')}</span></div>
+        <div className="app-topbar">
+          <button className="app-hamburger" onClick={() => setMenuOpen(v => !v)}>Menu</button>
+          <div><h2 style={{ margin: 0 }}>Dashboard</h2><small style={{ color: '#64748b' }}>Visão geral em tempo real</small></div>
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
+            <input value={searchTop} onChange={e => setSearchTop(e.target.value)} placeholder="Buscar no dashboard..." style={{ padding: '9px 14px', borderRadius: 99, border: '1px solid #e2e8f0', background: '#f8fafc', outline: 'none', minWidth: 220 }} />
+            <div style={{ width: 38, height: 38, borderRadius: '50%', background: 'linear-gradient(135deg,#1e2a4a,#3b82f6)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>H</div>
+          </div>
+        </div>
         <div className="app-content"><div className="products-page">
-
           <style>{`
-            .gph-card { background: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.05); border: 1px solid #f1f5f9; }
-            .gph-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.08); }
-            .gph-btn-cancel { background: #fff !important; color: #111 !important; border: 1px solid #e2e8f0 !important; padding: 10px 16px; border-radius: 10px; font-weight: 700; cursor: pointer; }
-            .gph-empty { text-align: center; padding: 32px; color: #94a3b8; background: #f8fafc; border-radius: 16px; border: 1px dashed #e2e8f0; }
+            .dash2026-card { background: #fff; border: 1px solid #eef1f5; border-radius: 20px; padding: 20px; box-shadow: 0 4px 20px rgba(15,23,42,.04); transition: .2s; }
+            .dash2026-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(15,23,42,.08); }
+            .kpi-icon { width: 48px; height: 48px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+            .hero2026 { background: linear-gradient(120deg,#0f1e3d 0%,#1e3a6e 55%,#2563eb 100%); border-radius: 24px; padding: 28px; color: #fff; position: relative; overflow: hidden; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+            .hero2026:before { content: ''; position: absolute; width: 320px; height: 320px; background: radial-gradient(circle, rgba(255,255,255,.22), transparent 70%); right: -80px; top: -120px; border-radius: 50%; }
+            .hero2026:after { content: ''; position: absolute; width: 220px; height: 220px; background: radial-gradient(circle, rgba(34,197,94,.35), transparent 70%); left: -60px; bottom: -120px; border-radius: 50%; }
+            .hero2026 h2 { margin: 0; font-size: 26px; letter-spacing: -.5px; position: relative; z-index: 1; }
+            .hero2026 small { opacity: .85; position: relative; z-index: 1; }
+            .btn-hero { position: relative; z-index: 1; padding: 10px 16px; border-radius: 99px; border: none; font-weight: 700; cursor: pointer; }
+            .bar-track { height: 10px; background: #f1f5f9; border-radius: 99px; overflow: hidden; }
+            .bar-fill { height: 100%; border-radius: 99px; transition: width .6s; }
           `}</style>
-
-          <div className="supremo-hero">
-            <div><h2>Comando Central Inteligente</h2><small>{now.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })} - Tudo em tempo real</small></div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={() => navigate('/products')} style={{ background: '#fff', color: '#1e2a4a' }}>Novo Produto</button>
-              <button onClick={() => navigate('/chamados')} style={{ background: 'transparent', color: '#fff', border: '1px solid #fff' }}>Novo Chamado</button>
-            </div>
+          <div className="hero2026">
+            <div><h2>Visão geral da operação</h2><small>Acompanhe produtos, estoque e inteligência de preço em um só lugar</small><div style={{ marginTop: 10, display: 'flex', gap: 8 }}><span style={{ background: 'rgba(255,255,255,.18)', padding: '4px 10px', borderRadius: 99, fontSize: 12 }}>● Sistema online</span><span style={{ background: 'rgba(255,255,255,.18)', padding: '4px 10px', borderRadius: 99, fontSize: 12 }}>{total} itens ativos</span><span style={{ background: baixoEstoque > 0 ? '#fee2e2' : 'rgba(255,255,255,.18)', color: baixoEstoque > 0 ? '#991b1b' : '#fff', padding: '4px 10px', borderRadius: 99, fontSize: 12, fontWeight: 700 }}>{baixoEstoque > 0 ? `⚠ ${baixoEstoque} com baixo estoque` : '✓ Estoque saudável'}</span></div></div>
+            <div style={{ display: 'flex', gap: 8 }}><button className="btn-hero" style={{ background: '#fff', color: '#0f1e3d' }} onClick={() => navigate('/products')}>Ver Produtos →</button><button className="btn-hero" style={{ background: 'rgba(255,255,255,.18)', color: '#fff', border: '1px solid rgba(255,255,255,.25)' }} onClick={() => navigate('/chamados')}>Ver Chamados</button></div>
           </div>
-
-          {/* Cards topo */}
-          <div className="glpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginTop: 12 }}>
-            <div className="glass" style={{ borderTop: '4px solid #3b82f6', textAlign: 'center', padding: 16 }}><small style={{ color: '#666' }}>Produtos</small><div style={{ fontSize: 32, fontWeight: 800 }}>{products.length}</div><small style={{ color: '#3b82f6' }}>R$ {total.toFixed(2)} total</small></div>
-            <div className="glass" style={{ borderTop: '4px solid #f59e0b', textAlign: 'center', padding: 16 }}><small style={{ color: '#666' }}>Chamados</small><div style={{ fontSize: 32, fontWeight: 800 }}>{chamados.length}</div><small style={{ color: '#f59e0b' }}>{abertos} abertos</small></div>
-            <div className="glass" style={{ borderTop: '4px solid #22c55e', textAlign: 'center', padding: 16 }}><small style={{ color: '#666' }}>Ativos</small><div style={{ fontSize: 32, fontWeight: 800 }}>{ativos.length}</div><small style={{ color: '#22c55e' }}>Cadastrados</small></div>
-            <div className="glass" style={{ borderTop: '4px solid #ef4444', textAlign: 'center', padding: 16 }}><small style={{ color: '#666' }}>Baixo Estoque</small><div style={{ fontSize: 32, fontWeight: 800 }}>{baixoEstoque}</div><small style={{ color: '#ef4444' }}>Abaixo de 5</small></div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginTop: 16 }} className="gph-grid-4">
+            <div className="dash2026-card" style={{ borderTop: '4px solid #2563eb' }}><div style={{ display: 'flex', justifyContent: 'space-between' }}><div><small style={{ color: '#64748b' }}>Total itens</small><div style={{ fontSize: 32, fontWeight: 800, lineHeight: 1 }}>{total}</div><small style={{ color: '#64748b' }}>Cadastrados no sistema</small></div><span className="kpi-icon" style={{ background: '#eff6ff' }}>📦</span></div><div style={{ marginTop: 10, fontSize: 12, color: '#16a34a', background: '#f0fdf4', display: 'inline-block', padding: '4px 8px', borderRadius: 99 }}>▲ +{total} este mês</div></div>
+            <div className="dash2026-card" style={{ borderTop: '4px solid #22c55e' }}><div style={{ display: 'flex', justifyContent: 'space-between' }}><div><small style={{ color: '#64748b' }}>Valor total</small><div style={{ fontSize: 32, fontWeight: 800, lineHeight: 1 }}>R$ {valorTotal.toFixed(2)}</div><small style={{ color: '#64748b' }}>Soma dos preços</small></div><span className="kpi-icon" style={{ background: '#f0fdf4' }}>💰</span></div><div style={{ marginTop: 10, fontSize: 12, color: '#64748b' }}>Ticket médio <strong style={{ color: '#0f172a' }}>R$ {precoMedio.toFixed(2)}</strong></div></div>
+            <div className="dash2026-card" style={{ borderTop: '4px solid #f59e0b' }}><div style={{ display: 'flex', justifyContent: 'space-between' }}><div><small style={{ color: '#64748b' }}>Preço médio</small><div style={{ fontSize: 32, fontWeight: 800, lineHeight: 1 }}>R$ {precoMedio.toFixed(2)}</div><small style={{ color: '#64748b' }}>Mais caro: {maisCaro ? maisCaro.name : '-'}</small></div><span className="kpi-icon" style={{ background: '#fefce8' }}>📊</span></div><div style={{ marginTop: 10, fontSize: 12, color: '#64748b' }}>Base em <strong style={{ color: '#0f172a' }}>{total} produtos</strong></div></div>
+            <div className="dash2026-card" style={{ borderTop: baixoEstoque > 0 ? '4px solid #ef4444' : '4px solid #22c55e' }}><div style={{ display: 'flex', justifyContent: 'space-between' }}><div><small style={{ color: '#64748b' }}>Baixo estoque</small><div style={{ fontSize: 32, fontWeight: 800, lineHeight: 1, color: baixoEstoque > 0 ? '#dc2626' : '#0f172a' }}>{baixoEstoque}</div><small style={{ color: '#64748b' }}>Abaixo de 5 unidades</small></div><span className="kpi-icon" style={{ background: '#fef2f2' }}>⚠</span></div><div style={{ marginTop: 10, fontSize: 12, color: baixoEstoque > 0 ? '#dc2626' : '#16a34a', fontWeight: 700 }}>{baixoEstoque > 0 ? 'Atenção necessária' : 'Estoque saudável ✓'}</div></div>
           </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
-            <div className="glass" style={{ padding: 16 }}><h3>Chamados por Status</h3>
-              <div style={{ display: 'flex', gap: 16, alignItems: 'center', marginTop: 12 }}>
-                {(() => {
-                  let acc = 0; const tot = chamados.length || 1; const cores = ['#22c55e', '#f59e0b', '#3b82f6', '#ef4444', '#8b5cf6'];
-                  const parts = chamadosPorStatus.map((x, i) => { const pct = (x.val / tot) * 100; const s = acc; acc += pct; return `${cores[i % 5]} ${s}% ${acc}%`; });
-                  return <div style={{ width: 140, height: 140, borderRadius: '50%', background: chamados.length ? `conic-gradient(${parts.join(',')})` : '#eef1f5', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><div style={{ width: 84, height: 84, background: '#fff', borderRadius: '50%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}><strong style={{ fontSize: 22 }}>{chamados.length}</strong><small>total</small></div></div>;
-                })()}
-                <div style={{ flex: 1 }}>{chamadosPorStatus.map((x, i) => { const cores = ['#22c55e', '#f59e0b', '#3b82f6', '#ef4444', '#8b5cf6']; return <div key={x.label} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #eef1f5' }}><span><span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: cores[i % 5], marginRight: 6 }}></span>{x.label}</span><strong>{x.val}</strong></div>; })}{!chamados.length && <p style={{ fontSize: 12, color: '#888' }}>Sem chamados ainda.</p>}</div>
-              </div>
-            </div>
-            <div className="glass" style={{ padding: 16 }}><h3>Ativos por Status</h3>
-              {ativosPorStatus.map(x => <div key={x.label} style={{ marginTop: 10 }}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>{x.label}</span><strong>{x.val}</strong></div><div style={{ height: 10, background: '#eef1f5', borderRadius: 99, overflow: 'hidden', marginTop: 4 }}><div style={{ width: `${Math.round((x.val / maxAtivos) * 100)}%`, height: '100%', background: '#22c55e', borderRadius: 99 }}></div></div></div>)}
-              {!ativos.length && <p style={{ fontSize: 12, color: '#888', marginTop: 10 }}>Não informados ainda.</p>}
-            </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }} className="gph-grid-2">
+            <div className="dash2026-card"><h3 style={{ margin: '0 0 14px' }}>Produtos por Faixa de Preço</h3><div style={{ display: 'flex', gap: 18, alignItems: 'center' }}><div style={{ width: 132, height: 132, borderRadius: '50%', background: total ? donutBg : '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><div style={{ width: 88, height: 88, background: '#fff', borderRadius: '50%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}><strong style={{ fontSize: 24 }}>{total}</strong><small style={{ color: '#64748b' }}>total</small></div></div><div style={{ flex: 1 }}>{faixaPreco.map(f => <div key={f.label} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: 14 }}><span><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 3, background: f.color, marginRight: 8 }} />{f.label}</span><strong>{f.val}</strong></div>)}</div></div></div>
+            <div className="dash2026-card"><h3 style={{ margin: '0 0 14px' }}>Produtos por Estoque</h3>{estoqueFaixas.map(f => <div key={f.label} style={{ marginBottom: 12 }}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>{f.label}</span><strong>{f.val} <small style={{ color: '#94a3b8' }}>{total ? Math.round((f.val / total) * 100) : 0}%</small></strong></div><div className="bar-track" style={{ marginTop: 6 }}><div className="bar-fill" style={{ width: `${f.pct}%`, background: f.color }} /></div></div>)}</div>
           </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
-            <div className="glass" style={{ padding: 16 }}><h3>Produtos por Faixa de Preco</h3>{faixas.map(x => <div key={x.label} style={{ marginTop: 10 }}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>{x.label}</span><strong>{x.val}</strong></div><div style={{ height: 10, background: '#eef1f5', borderRadius: 99, overflow: 'hidden', marginTop: 4 }}><div style={{ width: `${x.pct}%`, height: '100%', background: '#3b82f6', borderRadius: 99 }}></div></div></div>)}</div>
-            <div className="glass" style={{ padding: 16 }}><h3>Chamados por Prioridade</h3>{chamadosPorPrioridade.map(x => <div key={x.label} style={{ marginTop: 10 }}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>{x.label}</span><strong>{x.val}</strong></div><div style={{ height: 10, background: '#eef1f5', borderRadius: 99, overflow: 'hidden', marginTop: 4 }}><div style={{ width: `${Math.round((x.val / maxPrior) * 100)}%`, height: '100%', background: x.label === 'Alta' ? '#ef4444' : x.label === 'Media' ? '#f59e0b' : '#22c55e', borderRadius: 99 }}></div></div></div>)}{!chamados.length && <p style={{ fontSize: 12, color: '#888', marginTop: 10 }}>Sem chamados ainda.</p>}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }} className="gph-grid-2">
+            <div className="dash2026-card"><h3 style={{ margin: '0 0 14px' }}>Inteligência de Preço</h3><p style={{ fontSize: 12, color: '#64748b', margin: '0 0 12px', background: '#f8fafc', padding: 10, borderRadius: 10 }}>Média atual: <strong style={{ color: '#0f172a' }}>R$ {precoMedio.toFixed(2)}</strong> • Use para decidir onde subir ou baixar preço.</p>{inteligencia.map(f => <div key={f.label} style={{ marginBottom: 12 }}><div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>{f.label}</span><strong>{f.val}</strong></div><div className="bar-track" style={{ marginTop: 6 }}><div className="bar-fill" style={{ width: `${f.pct}%`, background: f.color }} /></div></div>)}<div style={{ display: 'flex', gap: 8, marginTop: 16 }}><button onClick={() => navigate('/products')} style={{ flex: 1, background: '#0f1e3d', color: '#fff', border: 'none', padding: '12px', borderRadius: 12, fontWeight: 700, cursor: 'pointer' }}>Gerenciar Produtos</button><button onClick={load} style={{ background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', padding: '12px 16px', borderRadius: 12, fontWeight: 700, cursor: 'pointer' }}>Atualizar</button></div></div>
+            <div className="dash2026-card"><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><h3 style={{ margin: 0 }}>Produtos recentes</h3><button onClick={() => navigate('/products')} style={{ background: '#fff', color: '#0f172a', border: '1px solid #e2e8f0', padding: '8px 12px', borderRadius: 99, fontWeight: 700, cursor: 'pointer' }}>Ver todos</button></div>{loading ? <p style={{ color: '#64748b', marginTop: 16 }}>Carregando...</p> : recentes.length === 0 ? <p style={{ color: '#64748b', marginTop: 16 }}>Nenhum produto ainda. Cadastre o primeiro.</p> : <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>{recentes.map(p => (<div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px', background: '#f8fafc', borderRadius: 14 }}><div><strong>{p.name}</strong><div style={{ fontSize: 12, color: '#64748b' }}>unidade • Estoque: {p.stock ?? 0}</div></div><div style={{ textAlign: 'right' }}><strong>R$ {Number(p.price || 0).toFixed(2)}</strong><div><span style={{ fontSize: 11, padding: '3px 8px', borderRadius: 99, background: Number(p.price) >= precoMedio ? '#fefce8' : '#f0fdf4', color: Number(p.price) >= precoMedio ? '#a16207' : '#15803d' }}>{Number(p.price) >= precoMedio ? 'Premium' : 'Oportunidade'}</span></div></div></div>))}</div>}</div>
           </div>
-
-          {loading ? <p>Carregando...</p> : (<>
-            <div className="stat-grid">
-              <div className="stat-card"><small>Produtos</small><strong>{products.length}</strong><div><span className="badge badge-blue">R$ {total.toFixed(2)}</span></div></div>
-              <div className="stat-card"><small>Previsao proximo mes</small><strong>R$ {previsao.toFixed(2)}</strong><div><span className="badge badge-green">+12% projetado</span></div></div>
-              <div className="stat-card"><small>Chamados abertos</small><strong>{abertos}</strong><div><span className="badge badge-yellow">{chamados.length} total</span></div></div>
-              <div className="stat-card"><small>Taxa de resolucao</small><strong>{taxa}%</strong></div>
-            </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
-              <div className="glass" style={{ flex: 1, minWidth: 260 }}><h3>Insights automaticos</h3>{insights.map((ins, i) => <div key={i} className={`insight ${ins.cor}`}>{ins.texto}</div>)}</div>
-              <div className="glass" style={{ width: 220, textAlign: 'center' }}><h3>Resolucao</h3><svg className="ring" viewBox="0 0 90 90"><circle cx="45" cy="45" r="38" fill="none" stroke="#eef1f5" strokeWidth="10" /><circle cx="45" cy="45" r="38" fill="none" stroke="#22c55e" strokeWidth="10" strokeDasharray={`${(taxa / 100) * circ} ${circ}`} strokeLinecap="round" transform="rotate(-90 45 45)" /><text x="45" y="50" textAnchor="middle" fontSize="18" fontWeight="800">{taxa}%</text></svg><p style={{ fontSize: 12, color: '#666' }}>{fechados} de {chamados.length} fechados</p></div>
-            </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <div className="glass" style={{ flex: 1, minWidth: 260 }}><h3>Acoes rapidas</h3><div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}><button onClick={() => navigate('/products')}>Cadastrar produto</button><button onClick={() => navigate('/chamados')} className="btn-cancel">Abrir chamado urgente</button><button onClick={() => navigate('/ativos')} className="btn-cancel">Cadastrar ativo com QR</button></div></div>
-            </div>
-          </>)}
         </div></div>
       </div>
     </div>
   );
 }
-

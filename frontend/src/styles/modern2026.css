@@ -1,0 +1,36 @@
+/* GPI - MODERNO 2026 - GLOBAL - NAO MEXER NA LOGICA */
+.app-layout { background: #f6f7fb; font-family: Inter, system-ui, -apple-system, sans-serif; }
+.app-sidebar { background: linear-gradient(180deg,#0f1e3d 0%,#16294f 100%) !important; border-right: none !important; padding: 22px 16px !important; }
+.app-sidebar .app-logo { color: #fff !important; font-size: 22px !important; font-weight: 900 !important; letter-spacing: -.5px; }
+.app-sidebar .app-logo span { display: block; font-size: 10px !important; font-weight: 600 !important; color: #93c5fd !important; letter-spacing: .4px; text-transform: uppercase; margin-top: 2px; }
+.app-sidebar .app-menu { background: transparent !important; color: #cbd5e1 !important; border-radius: 12px !important; padding: 12px 14px !important; margin: 4px 0 !important; font-weight: 600 !important; }
+.app-sidebar .app-menu:hover { background: rgba(255,255,255,.08) !important; color: #fff !important; }
+.app-sidebar .app-menu.active { background: #fff !important; color: #0f1e3d !important; box-shadow: 0 8px 20px rgba(0,0,0,.18); }
+.app-sidebar .app-menu-logout { background: rgba(239,68,68,.12) !important; color: #fca5a5 !important; border: 1px solid rgba(239,68,68,.2) !important; border-radius: 12px !important; padding: 12px !important; margin-top: 18px !important; font-weight: 700 !important; }
+.app-main { background: #f6f7fb !important; }
+.app-topbar { background: rgba(255,255,255,.85) !important; backdrop-filter: blur(12px); border-bottom: 1px solid #eef1f5 !important; padding: 16px 24px !important; }
+.app-topbar h2 { font-size: 22px !important; font-weight: 800 !important; letter-spacing: -.4px; }
+.app-content { padding: 20px 24px 32px !important; }
+.products-page { max-width: 1280px; margin: 0 auto; }
+.glass, .dash-card, .card-box { background: #fff !important; border: 1px solid #eef1f5 !important; border-radius: 20px !important; box-shadow: 0 4px 20px rgba(15,23,42,.04) !important; }
+.products-form { background: #fff !important; border: 1px solid #eef1f5 !important; border-radius: 20px !important; padding: 18px !important; box-shadow: 0 4px 20px rgba(15,23,42,.04); display: flex !important; flex-wrap: wrap !important; gap: 10px !important; }
+.products-form input, .products-form select, .search-input, .filter-select { border: 1px solid #e2e8f0 !important; border-radius: 12px !important; padding: 11px 14px !important; background: #f8fafc !important; outline: none !important; font-size: 14px !important; }
+.products-form input:focus, .search-input:focus { background: #fff !important; border-color: #3b82f6 !important; box-shadow: 0 0 0 3px rgba(59,130,246,.12); }
+.products-form button[type="submit"] { background: #0f1e3d !important; color: #fff !important; border-radius: 12px !important; padding: 11px 18px !important; font-weight: 700 !important; border: none !important; }
+.btn-edit { background: #0f1e3d !important; color: #fff !important; border-radius: 10px !important; padding: 8px 12px !important; border: none !important; font-weight: 700 !important; }
+.btn-delete { background: #fef2f2 !important; color: #dc2626 !important; border: 1px solid #fecaca !important; border-radius: 10px !important; padding: 8px 12px !important; font-weight: 700 !important; }
+.btn-cancel { background: #fff !important; border: 1px solid #e2e8f0 !important; border-radius: 10px !important; padding: 8px 12px !important; font-weight: 700 !important; }
+.badge { padding: 4px 10px !important; border-radius: 99px !important; font-size: 12px !important; font-weight: 700 !important; }
+.badge-green { background: #f0fdf4 !important; color: #15803d !important; }
+.badge-yellow { background: #fefce8 !important; color: #a16207 !important; }
+.badge-red { background: #fef2f2 !important; color: #dc2626 !important; }
+.badge-gray { background: #f1f5f9 !important; color: #475569 !important; }
+.products-list { display: flex !important; flex-direction: column !important; gap: 10px !important; }
+.product-item { background: #fff !important; border: 1px solid #eef1f5 !important; border-radius: 16px !important; padding: 16px !important; box-shadow: 0 2px 12px rgba(15,23,42,.03); }
+.product-item:hover { box-shadow: 0 8px 20px rgba(15,23,42,.06); transform: translateY(-1px); }
+.toolbar { background: #fff !important; border: 1px solid #eef1f5 !important; border-radius: 16px !important; padding: 12px !important; }
+.view-toggle button { border-radius: 99px !important; padding: 8px 14px !important; font-weight: 700 !important; }
+.view-toggle button.active { background: #0f1e3d !important; color: #fff !important; }
+.empty-state { background: #fff; border: 1px dashed #cbd5e1; border-radius: 20px; padding: 32px; text-align: center; color: #64748b; }
+@media (max-width: 900px) { .gph-grid-4 { grid-template-columns: 1fr 1fr !important; } .gph-grid-2 { grid-template-columns: 1fr !important; } }
+@media (max-width: 560px) { .gph-grid-4 { grid-template-columns: 1fr !important; } .app-content { padding: 14px !important; } }
